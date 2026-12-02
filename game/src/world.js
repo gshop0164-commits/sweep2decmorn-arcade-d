@@ -140,7 +140,10 @@ const World = {
         });
       }
     } else if (Math.random() < CFG.repairChance) {
-      this.repairs.push({ x: m.x, y: m.y, vx: (Math.random() - 0.5) * 30, vy: 26, r: 11, spin: 0 });
+      // Repair kits drift toward the planet, so a sharp-eyed guard can let
+      // one sail home instead of shooting it.
+      const a = Math.atan2(CFG.planetY - m.y, CFG.planetX - m.x);
+      this.repairs.push({ x: m.x, y: m.y, vx: Math.cos(a) * 34, vy: Math.sin(a) * 34, r: 11, spin: 0 });
     }
     this.meteors.splice(index, 1);
     if (this.killsThisWave >= CFG.waveQuota) this.nextWave();
@@ -222,12 +225,21 @@ const World = {
       }
     }
 
-    // Repair kits drift down slowly; catch one with a bullet to restore a shield.
+    // Repair kits drift down slowly; catch one with a bullet, or let it sail
+    // home to the planet, to restore a shield.
     for (let i = this.repairs.length - 1; i >= 0; i--) {
       const rp = this.repairs[i];
       rp.x += rp.vx * dt;
       rp.y += rp.vy * dt;
       rp.spin += dt * 3;
+      if (Math.hypot(rp.x - CFG.planetX, rp.y - CFG.planetY) < CFG.planetRadius + 8) {
+        this.shields = Math.min(CFG.startShields, this.shields + 1);
+        this.addFloat(rp.x, rp.y - 14, '+1 SHIELD', PALETTE.repair);
+        this.burst(rp.x, rp.y, PALETTE.repair, 10, 150);
+        AudioFX.repair();
+        this.repairs.splice(i, 1);
+        continue;
+      }
       if (rp.y > CFG.height + 16 || rp.x < -20 || rp.x > CFG.width + 20) { this.repairs.splice(i, 1); continue; }
       for (let j = this.bullets.length - 1; j >= 0; j--) {
         const b = this.bullets[j];
